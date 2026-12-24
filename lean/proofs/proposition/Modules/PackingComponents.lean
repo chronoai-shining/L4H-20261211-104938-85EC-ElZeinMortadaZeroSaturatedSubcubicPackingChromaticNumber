@@ -1,5 +1,4 @@
 import PackingReduction
-import Target
 
 namespace ZeroSaturatedPacking
 
@@ -55,48 +54,5 @@ def ConnectedConjecture : Prop :=
     (∀ u v, G.Adj u v → G.degree u = 3 → G.degree v ≠ 3) →
     (∀ v, G.degree v = 3 → OnShortCycle G v) →
     ∃ color : V → Fin 4, IsPacking G color
-
-/-- The exact frozen target follows from its connected case. -/
-theorem target_of_connected (connectedCase : ConnectedConjecture) : wishpool_target_prop := by
-  intro V finite equality G adjacent subcubic zeroSat short
-  classical
-  suffices ∃ color : V → Fin 4, IsPacking G color by
-    obtain ⟨color, packing⟩ := this
-    refine ⟨color, ?_⟩
-    intro u v distinct same
-    have value := packing u v distinct same
-    generalize hc : color u = c at value ⊢
-    fin_cases c <;> simpa [threshold] using value
-  apply packing_of_components G
-  intro c
-  let H := G.induce c.supp
-  have connection : H.Connected := c.connected_toSimpleGraph
-  have adjClosed {u v : V} (hu : u ∈ c.supp) (edge : G.Adj u v) : v ∈ c.supp :=
-    c.mem_supp_of_adj_mem_supp hu edge
-  have degree (u : c.supp) : H.degree u = G.degree u.val :=
-    G.degree_induce_of_neighborSet_subset (fun _ edge => adjClosed u.property edge)
-  apply connectedCase c.supp H connection
-  · intro v
-    rw [degree]
-    exact subcubic v.val
-  · intro u v edge
-    rw [degree, degree]
-    exact zeroSat u.val v.val edge
-  · intro v cubic
-    rw [degree] at cubic
-    rcases short v.val cubic with ⟨a, b, va, vb, ab, e1, e2, e3⟩ |
-        ⟨a, b, d, va, vb, vd, ab, ad, bd, e1, e2, e3, e4⟩
-    · let a' : c.supp := ⟨a, adjClosed v.property e1⟩
-      let b' : c.supp := ⟨b, adjClosed a'.property e2⟩
-      exact Or.inl ⟨a', b', fun eq => va (congrArg Subtype.val eq),
-        fun eq => vb (congrArg Subtype.val eq), fun eq => ab (congrArg Subtype.val eq),
-        e1, e2, e3⟩
-    · let a' : c.supp := ⟨a, adjClosed v.property e1⟩
-      let b' : c.supp := ⟨b, adjClosed a'.property e2⟩
-      let d' : c.supp := ⟨d, adjClosed b'.property e3⟩
-      exact Or.inr ⟨a', b', d', fun eq => va (congrArg Subtype.val eq),
-        fun eq => vb (congrArg Subtype.val eq), fun eq => vd (congrArg Subtype.val eq),
-        fun eq => ab (congrArg Subtype.val eq), fun eq => ad (congrArg Subtype.val eq),
-        fun eq => bd (congrArg Subtype.val eq), e1, e2, e3, e4⟩
 
 end ZeroSaturatedPacking
