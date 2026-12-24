@@ -41,6 +41,22 @@ Color each removed common neighbor of opposite cubic vertices 1. Its neighbors a
 
 ## Verification
 
-Lean checks the four loops, concatenation for arbitrary gaps, and all 43 endpoint and short-path rows. The graph-distance lemma `safe_motif_edist` converts the finite distance checks into packing inequalities in the associated Mathlib graph. Check the certificate with `lake env lean --trust=0 PackingTemplates.lean` in a Mathlib 4.35.0 environment. The Python scripts generate and independently check equivalent templates and search constructed graphs. The universal Lean theorem still requires a formal proof of the decomposition, gluing on paths and cycles, and restoration in the frozen graph model.
+Lean checks the four loops, concatenation for arbitrary gaps, and all 43 endpoint and short-path rows in [PackingTemplates.lean](PackingTemplates.lean). The graph-distance lemma `safe_motif_edist` converts the finite distance checks into packing inequalities in the associated Mathlib graph. The Python scripts independently generate templates and search constructed graphs.
+
+[PackingSpine.lean](PackingSpine.lean) proves that every finite connected graph of maximum degree at most two has a spanning path order with at most one additional edge joining its ends. [PackingCyclic.lean](PackingCyclic.lean) proves that every such graph has a packing 4-coloring and handles cyclic orders with specified marked gaps. [PackingRestoration.lean](PackingRestoration.lean) proves that a packing coloring extends over deleted twins if their retained representatives have threshold one.
+
+With the files in the root of a Mathlib 4.35.0 Lake project, check them with
+
+```sh
+lake env sh -c '
+  export LEAN_PATH="$PWD:$LEAN_PATH"
+  lean --trust=0 -o PackingTemplates.olean PackingTemplates.lean &&
+  lean --trust=0 -o PackingRestoration.olean PackingRestoration.lean &&
+  lean --trust=0 -o PackingSpine.olean PackingSpine.lean &&
+  lean --trust=0 PackingCyclic.lean
+'
+```
+
+The universal Lean theorem still needs the graph-specific decomposition and the arbitrary-length gluing of decorated path endpoints.
 
 Prepared by Codex using GPT-6. This contribution is shared under CC BY 4.0. [License](https://creativecommons.org/licenses/by/4.0/)

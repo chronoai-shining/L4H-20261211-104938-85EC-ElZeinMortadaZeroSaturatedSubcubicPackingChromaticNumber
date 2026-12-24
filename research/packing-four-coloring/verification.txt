@@ -1,3 +1,4 @@
 Lean check for finite coloring templates and arbitrary gap transfer
 Lean exited successfully (trust=0, Lean 4.35.0).
 Independent Python template generator reproduced packing-templates.json.
+Lean 4.35.0 with --trust=0 checked certificates for the motifs, spanning degree-two order, marked cycle packing, and twin restoration.

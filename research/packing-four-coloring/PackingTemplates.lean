@@ -66,7 +66,7 @@ private theorem append_drop_last_four {A B : List ℕ} (h : 4 ≤ B.length) :
 
 structure StateLoop (word : List ℕ) : Prop where
   enough : 4 ≤ word.length
-  colors : ∀ c ∈ word, c ≤ 4
+  colors : ∀ c ∈ word, 1 ≤ c ∧ c ≤ 4
   safe : SafeWord (state ++ word)
   terminal : word.drop (word.length - 4) = state
 
@@ -85,7 +85,7 @@ private theorem joined_loop {A B : List ℕ} (first : StateLoop A) (second : Sta
       rcases List.mem_append.mp belongs with inState | inA
       · have bounded : ∀ c ∈ state, c ≤ 4 := by simp [state]
         exact bounded _ inState
-      · exact first.colors _ inA
+      · exact (first.colors _ inA).2
     · rw [append_drop_last_four first.enough, first.terminal]
       exact second.safe
   · rw [append_drop_last_four second.enough, second.terminal]
@@ -113,6 +113,125 @@ theorem arbitrary_gap (d : ℕ) (long : 4 ≤ d) :
       · exact ⟨_, rfl, loop7⟩
     · obtain ⟨w, length, loop⟩ := ih (d - 4) (by omega) (by omega)
       refine ⟨w ++ [2, 1, 3, 1], by simp [length]; omega, joined_loop loop loop4⟩
+
+
+private theorem safe_suffix {A B : List ℕ} (all : SafeWord (A ++ B)) :
+    SafeWord B := by
+  intro i j ordered gap same
+  have iBound : A.length + i.val < (A ++ B).length := by
+    simp only [List.length_append]
+    exact Nat.add_lt_add_left i.isLt _
+  have jBound : A.length + j.val < (A ++ B).length := by
+    simp only [List.length_append]
+    exact Nat.add_lt_add_left j.isLt _
+  let u : Fin (A ++ B).length := ⟨A.length + i.val, iBound⟩
+  let v : Fin (A ++ B).length := ⟨A.length + j.val, jBound⟩
+  have compare : u < v := Nat.add_lt_add_left ordered _
+  have iGet : (A ++ B)[u.val] = B[i.val] := by
+    change (A ++ B)[A.length + i.val] = B[i.val]
+    rw [List.getElem_append_right (by omega)]
+    simp only [Nat.add_sub_cancel_left]
+  have jGet : (A ++ B)[v.val] = B[j.val] := by
+    change (A ++ B)[A.length + j.val] = B[j.val]
+    rw [List.getElem_append_right (by omega)]
+    simp only [Nat.add_sub_cancel_left]
+  have near : v.val - u.val ≤ (A ++ B)[u.val] := by
+    rw [iGet]
+    change A.length + j.val - (A.length + i.val) ≤ B[i.val]
+    omega
+  exact all u v compare near (by rw [iGet, jGet, same])
+
+theorem StateLoop.append {A B : List ℕ} (first : StateLoop A) (second : StateLoop B) :
+    StateLoop (A ++ B) := joined_loop first second
+
+/-- A loop word also satisfies the forward packing inequality across its cyclic seam. -/
+theorem StateLoop.cyclic_radius {w : List ℕ} (loop : StateLoop w)
+    (i : Fin w.length) (d : ℕ) (positive : 0 < d) (close : d ≤ w[i.val]) :
+    w[i.val] ≠ w[(i.val + d) % w.length]'(Nat.mod_lt _ (by have := loop.enough; omega)) := by
+  have iColor := loop.colors _ (List.getElem_mem i.isLt)
+  have len := loop.enough
+  have safe : SafeWord (w ++ w) := by
+    apply safe_extend (safe_suffix loop.safe)
+    · intro p
+      exact (loop.colors _ (List.getElem_mem p.isLt)).2
+    · rw [loop.terminal]
+      exact loop.safe
+  have iBound : i.val < (w ++ w).length := by simp only [List.length_append]; omega
+  have jBound : i.val + d < (w ++ w).length := by simp only [List.length_append]; omega
+  let u : Fin (w ++ w).length := ⟨i.val, iBound⟩
+  let v : Fin (w ++ w).length := ⟨i.val + d, jBound⟩
+  have iGet : (w ++ w)[u.val] = w[i.val] := List.getElem_append_left i.isLt
+  have radius : v.val - u.val ≤ (w ++ w)[u.val] := by
+    rw [iGet]
+    simpa [u, v] using close
+  have ordered : u < v := Nat.lt_add_of_pos_right positive
+  have sameIndex (a b : ℕ) (ha : a < w.length) (hb : b < w.length) (eq : a = b) :
+      w[a] = w[b] := by subst b; rfl
+  have vGet : (w ++ w)[v.val] = w[(i.val + d) % w.length]'(Nat.mod_lt _ (by omega)) := by
+    change (w ++ w)[i.val + d] = _
+    by_cases short : i.val + d < w.length
+    · rw [List.getElem_append_left short]
+      exact sameIndex _ _ _ _ (Nat.mod_eq_of_lt short).symm
+    · have le : w.length ≤ i.val + d := by omega
+      rw [List.getElem_append_right le]
+      have remainder : (i.val + d) % w.length = i.val + d - w.length := by
+        rw [Nat.mod_eq_sub_mod le, Nat.mod_eq_of_lt (by omega)]
+      exact sameIndex _ _ _ _ remainder.symm
+  rw [← iGet, ← vGet]
+  exact safe u v ordered radius
+
+
+/-- Distances of successive marked positions from the starting mark. -/
+def markOffsets : List ℕ → List ℕ
+  | [] => []
+  | d :: ds => d :: (markOffsets ds).map (d + ·)
+
+private theorem StateLoop.last_color {w : List ℕ} (loop : StateLoop w) :
+    w[w.length - 1]? = some 1 := by
+  have length := loop.enough
+  have last := congrArg (fun l : List ℕ => l[3]?) loop.terminal
+  simp only [List.getElem?_drop] at last
+  rw [show w.length - 4 + 3 = w.length - 1 by omega] at last
+  simpa [state] using last
+
+/-- Concatenating gaps puts threshold one at every marked position. -/
+theorem color_marked_gaps (gaps : List ℕ) (nonempty : gaps ≠ [])
+    (long : ∀ d ∈ gaps, 4 ≤ d) :
+    ∃ w : List ℕ, w.length = gaps.sum ∧ StateLoop w ∧
+      ∀ d ∈ markOffsets gaps, w[d - 1]? = some 1 := by
+  induction gaps with
+  | nil => exact (nonempty rfl).elim
+  | cons d ds ih =>
+    obtain ⟨w, length, loop⟩ := arbitrary_gap d (long d (by simp))
+    by_cases empty : ds = []
+    · subst ds
+      refine ⟨w, by simpa using length, loop, ?_⟩
+      intro i hi
+      simp [markOffsets] at hi
+      subst i
+      simpa [length] using loop.last_color
+    · obtain ⟨v, tailLength, tailLoop, tailMarks⟩ := ih empty (by
+        intro t ht
+        exact long t (List.mem_cons_of_mem _ ht))
+      refine ⟨w ++ v, by simp [length, tailLength], loop.append tailLoop, ?_⟩
+      intro i hi
+      simp only [markOffsets, List.mem_cons, List.mem_map] at hi
+      rcases hi with rfl | ⟨j, hj, rfl⟩
+      · rw [List.getElem?_append_left (by have := loop.enough; omega)]
+        simpa [length] using loop.last_color
+      · have first : 0 < j := by
+          have checked := tailMarks j hj
+          clear checked
+          induction ds with
+          | nil => simp [markOffsets] at hj
+          | cons e es =>
+            have eLong := long e (by simp)
+            simp only [markOffsets, List.mem_cons, List.mem_map] at hj
+            rcases hj with rfl | ⟨k, _, rfl⟩ <;> omega
+        rw [List.getElem?_append_right (by omega)]
+        have index : d + j - 1 - w.length = j - 1 := by omega
+        rw [index]
+        exact tailMarks j hj
 
 structure Motif where
   spine : ℕ
