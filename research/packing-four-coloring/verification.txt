@@ -1,0 +1,3 @@
+Lean check for finite coloring templates and arbitrary gap transfer
+Lean exited successfully (trust=0, Lean 4.35.0).
+Independent Python template generator reproduced packing-templates.json.

@@ -1,0 +1,253 @@
+import Mathlib
+
+namespace ZeroSaturatedPacking
+
+def SafeWord (word : List ℕ) : Prop :=
+  ∀ i j : Fin word.length, i < j → j.val - i.val ≤ word[i.val] → word[i.val] ≠ word[j.val]
+
+instance (word : List ℕ) : Decidable (SafeWord word) := by
+  unfold SafeWord
+  infer_instance
+
+def state : List ℕ := [2, 1, 3, 1]
+
+private theorem safe_extend {A B : List ℕ} (before : SafeWord A)
+    (validColors : ∀ i : Fin A.length, A[i.val] ≤ 4)
+    (window : SafeWord (A.drop (A.length - 4) ++ B)) : SafeWord (A ++ B) := by
+  intro i j ordered gap same
+  have ij : i.val < j.val := ordered
+  by_cases within : j.val < A.length
+  · have earlier : i.val < A.length := ij.trans within
+    simp only [List.getElem_append_left earlier, List.getElem_append_left within] at gap same
+    exact before ⟨i.val, earlier⟩ ⟨j.val, within⟩ ordered gap same
+  let cut := A.length - 4
+  have noEarlier : cut ≤ i.val := by
+    by_contra! earlier
+    have iA : i.val < A.length := by dsimp [cut] at earlier; omega
+    have safeColor : A[i.val] ≤ 4 := validColors ⟨i.val, iA⟩
+    rw [List.getElem_append_left iA] at gap
+    dsimp only [cut] at earlier
+    omega
+  have jBound : j.val < (A ++ B).length := j.isLt
+  have iBound : i.val < (A ++ B).length := i.isLt
+  have localLength : (A.drop cut ++ B).length = (A ++ B).length - cut := by
+    simp only [List.length_append, List.length_drop]
+    dsimp [cut]
+    omega
+  let i' : Fin (A.drop cut ++ B).length := ⟨i.val - cut, by rw [localLength]; omega⟩
+  let j' : Fin (A.drop cut ++ B).length := ⟨j.val - cut, by rw [localLength]; omega⟩
+  have getLocal (m : ℕ) (hm : m < (A ++ B).length) (hcut : cut ≤ m)
+      (hlocal : m - cut < (A.drop cut ++ B).length) :
+      (A.drop cut ++ B)[m - cut] = (A ++ B)[m] := by
+    have cutLe : cut ≤ A.length := by dsimp [cut]; omega
+    have equivalent : (A.drop cut ++ B)[m - cut]? = (A ++ B)[m]? := by
+      rw [← List.drop_append_of_le_length cutLe, List.getElem?_drop]
+      congr 1
+      omega
+    simpa only [List.getElem?_eq_getElem hlocal, List.getElem?_eq_getElem hm, Option.some.injEq] using equivalent
+  have alignI := getLocal i.val iBound noEarlier i'.isLt
+  have alignJ := getLocal j.val jBound (by omega) j'.isLt
+  have sameLocal : (A.drop cut ++ B)[i'.val] = (A.drop cut ++ B)[j'.val] := by
+    change (A.drop cut ++ B)[i.val - cut] = (A.drop cut ++ B)[j.val - cut]
+    rw [alignI, alignJ]
+    exact same
+  have close : j'.val - i'.val ≤ (A.drop cut ++ B)[i'.val] := by
+    change j.val - cut - (i.val - cut) ≤ (A.drop cut ++ B)[i.val - cut]
+    rw [alignI]
+    omega
+  have localOrder : i' < j' := by change i.val - cut < j.val - cut; omega
+  exact window i' j' localOrder close sameLocal
+
+private theorem append_drop_last_four {A B : List ℕ} (h : 4 ≤ B.length) :
+    (A ++ B).drop ((A ++ B).length - 4) = B.drop (B.length - 4) := by
+  rw [List.length_append, show A.length + B.length - 4 = A.length + (B.length - 4) by omega,
+    ← List.drop_drop]
+  simp
+
+structure StateLoop (word : List ℕ) : Prop where
+  enough : 4 ≤ word.length
+  colors : ∀ c ∈ word, c ≤ 4
+  safe : SafeWord (state ++ word)
+  terminal : word.drop (word.length - 4) = state
+
+private theorem joined_loop {A B : List ℕ} (first : StateLoop A) (second : StateLoop B) :
+    StateLoop (A ++ B) := by
+  have length : 4 ≤ (A ++ B).length := by simp only [List.length_append]; have := first.enough; omega
+  refine ⟨length, ?_, ?_, ?_⟩
+  · intro c hc
+    rcases List.mem_append.mp hc with here | there
+    · exact first.colors c here
+    · exact second.colors c there
+  · rw [← List.append_assoc]
+    apply safe_extend first.safe
+    · intro i
+      have belongs := List.getElem_mem (l := state ++ A) i.isLt
+      rcases List.mem_append.mp belongs with inState | inA
+      · have bounded : ∀ c ∈ state, c ≤ 4 := by simp [state]
+        exact bounded _ inState
+      · exact first.colors _ inA
+    · rw [append_drop_last_four first.enough, first.terminal]
+      exact second.safe
+  · rw [append_drop_last_four second.enough, second.terminal]
+
+private theorem loop4_safe : SafeWord (state ++ [2, 1, 3, 1]) := by decide +kernel
+private theorem loop5_safe : SafeWord (state ++ [4, 2, 1, 3, 1]) := by decide +kernel
+private theorem loop6_safe : SafeWord (state ++ [4, 1, 2, 1, 3, 1]) := by decide +kernel
+private theorem loop7_safe : SafeWord (state ++ [2, 1, 4, 2, 1, 3, 1]) := by decide +kernel
+
+private theorem loop4 : StateLoop [2, 1, 3, 1] := ⟨by decide, by simp, loop4_safe, by decide⟩
+private theorem loop5 : StateLoop [4, 2, 1, 3, 1] := ⟨by decide, by simp, loop5_safe, by decide⟩
+private theorem loop6 : StateLoop [4, 1, 2, 1, 3, 1] := ⟨by decide, by simp, loop6_safe, by decide⟩
+private theorem loop7 : StateLoop [2, 1, 4, 2, 1, 3, 1] := ⟨by decide, by simp, loop7_safe, by decide⟩
+
+/-- Every gap of length at least four admits a coloring that returns to the same state. -/
+theorem arbitrary_gap (d : ℕ) (long : 4 ≤ d) :
+    ∃ w : List ℕ, w.length = d ∧ StateLoop w := by
+  induction d using Nat.strong_induction_on with
+  | h d ih =>
+    by_cases short : d < 8
+    · rcases show d = 4 ∨ d = 5 ∨ d = 6 ∨ d = 7 by omega with rfl | rfl | rfl | rfl
+      · exact ⟨_, rfl, loop4⟩
+      · exact ⟨_, rfl, loop5⟩
+      · exact ⟨_, rfl, loop6⟩
+      · exact ⟨_, rfl, loop7⟩
+    · obtain ⟨w, length, loop⟩ := ih (d - 4) (by omega) (by omega)
+      refine ⟨w ++ [2, 1, 3, 1], by simp [length]; omega, joined_loop loop loop4⟩
+
+structure Motif where
+  spine : ℕ
+  left : ℕ
+  right : ℕ
+  word : List ℕ
+
+def cycleEdges (root start count : ℕ) : List (ℕ × ℕ) :=
+  if count = 0 then [] else
+    let vertices := root :: (List.range (count - 1)).map (start + ·)
+    vertices.zip (vertices.drop 1 ++ [root])
+
+def edges (m : Motif) : List (ℕ × ℕ) :=
+  ((List.range (m.spine - 1)).map (fun i => (i, i + 1))) ++
+  cycleEdges 0 m.spine m.left ++
+  cycleEdges (m.spine - 1) (m.spine + (m.left - 1)) m.right
+
+def adjacent (m : Motif) (u v : ℕ) : Bool :=
+  (edges m).contains (u,v) || (edges m).contains (v,u)
+
+def closeVertices (m : Motif) (u : ℕ) : ℕ → List ℕ
+  | 0 => [u]
+  | r + 1 =>
+    let reached := closeVertices m u r
+    (List.range m.word.length).filter (fun v => reached.any (fun x => x == v || adjacent m x v))
+
+def SafeMotif (m : Motif) : Bool :=
+  (((List.range m.word.length).all fun i =>
+    let c := m.word[i]?.getD 0
+    1 ≤ c && c ≤ 4 &&
+    ((closeVertices m i c).all fun v => i == v || m.word[v]?.getD 0 != c))) &&
+  m.word.length == m.spine + (m.left - 1) + (m.right - 1)
+
+def leftMotifs : List Motif := [
+  ⟨4, 3, 0, [2, 1, 3, 1, 1, 4]⟩,
+  ⟨5, 3, 0, [1, 2, 1, 3, 1, 3, 4]⟩,
+  ⟨6, 3, 0, [3, 1, 2, 1, 3, 1, 1, 2]⟩,
+  ⟨7, 3, 0, [1, 3, 1, 2, 1, 3, 1, 2, 4]⟩,
+  ⟨4, 4, 0, [2, 1, 3, 1, 1, 3, 1]⟩,
+  ⟨5, 4, 0, [1, 2, 1, 3, 1, 3, 1, 4]⟩,
+  ⟨6, 4, 0, [3, 1, 2, 1, 3, 1, 1, 2, 1]⟩,
+  ⟨7, 4, 0, [1, 3, 1, 2, 1, 3, 1, 2, 1, 4]⟩]
+
+def rightMotifs : List Motif := [
+  ⟨7, 0, 3, [2, 1, 3, 1, 2, 1, 3, 1, 2]⟩,
+  ⟨8, 0, 3, [2, 1, 3, 1, 2, 1, 3, 1, 2, 4]⟩,
+  ⟨9, 0, 3, [2, 1, 3, 1, 2, 1, 3, 1, 2, 1, 4]⟩,
+  ⟨10, 0, 3, [2, 1, 3, 1, 2, 1, 3, 1, 2, 1, 3, 4]⟩,
+  ⟨7, 0, 4, [2, 1, 3, 1, 2, 1, 3, 1, 2, 1]⟩,
+  ⟨8, 0, 4, [2, 1, 3, 1, 2, 1, 3, 1, 2, 1, 4]⟩,
+  ⟨9, 0, 4, [2, 1, 3, 1, 2, 1, 3, 1, 2, 1, 3, 1]⟩,
+  ⟨10, 0, 4, [2, 1, 3, 1, 2, 1, 3, 1, 2, 1, 3, 1, 4]⟩]
+
+def shortMotifs : List Motif := [
+  ⟨2, 0, 0, [1, 2]⟩,
+  ⟨2, 0, 3, [1, 2, 1, 3]⟩,
+  ⟨2, 0, 4, [1, 2, 1, 3, 1]⟩,
+  ⟨3, 0, 0, [1, 2, 1]⟩,
+  ⟨3, 0, 3, [1, 2, 1, 3, 4]⟩,
+  ⟨3, 0, 4, [1, 2, 1, 3, 1, 4]⟩,
+  ⟨3, 3, 3, [1, 4, 1, 2, 3, 2, 3]⟩,
+  ⟨3, 3, 4, [1, 3, 2, 2, 4, 1, 4, 1]⟩,
+  ⟨3, 4, 4, [1, 3, 2, 2, 1, 4, 1, 4, 1]⟩,
+  ⟨4, 0, 0, [1, 2, 1, 3]⟩,
+  ⟨4, 0, 3, [1, 2, 1, 3, 1, 2]⟩,
+  ⟨4, 0, 4, [1, 2, 1, 3, 1, 2, 1]⟩,
+  ⟨4, 3, 3, [1, 2, 1, 3, 3, 4, 1, 2]⟩,
+  ⟨4, 3, 4, [1, 2, 1, 3, 3, 4, 1, 2, 1]⟩,
+  ⟨4, 4, 4, [1, 2, 1, 3, 3, 1, 4, 1, 2, 1]⟩,
+  ⟨5, 0, 0, [1, 2, 1, 3, 1]⟩,
+  ⟨5, 0, 3, [1, 2, 1, 3, 1, 2, 4]⟩,
+  ⟨5, 0, 4, [1, 2, 1, 3, 1, 2, 1, 4]⟩,
+  ⟨5, 3, 3, [1, 2, 1, 3, 1, 3, 4, 2, 4]⟩,
+  ⟨5, 3, 4, [1, 2, 1, 3, 1, 3, 4, 2, 1, 4]⟩,
+  ⟨5, 4, 4, [1, 2, 1, 3, 1, 3, 1, 4, 2, 1, 4]⟩,
+  ⟨6, 0, 0, [1, 2, 1, 3, 1, 2]⟩,
+  ⟨6, 0, 3, [1, 2, 1, 3, 1, 2, 1, 4]⟩,
+  ⟨6, 0, 4, [1, 2, 1, 3, 1, 2, 1, 3, 1]⟩,
+  ⟨6, 3, 3, [1, 2, 1, 3, 1, 2, 3, 4, 1, 4]⟩,
+  ⟨6, 3, 4, [1, 2, 1, 3, 1, 2, 3, 4, 1, 3, 1]⟩,
+  ⟨6, 4, 4, [1, 2, 1, 3, 1, 2, 3, 1, 4, 1, 3, 1]⟩]
+
+/-- The directly checked rows have the advertised colors and no repeated colors
+within their respective distances in the entire attached motif. -/
+theorem left_motifs_checked : leftMotifs.all (fun m =>
+    SafeMotif m && (m.word.take m.spine).drop (m.spine - 4) == state) = true := by
+  decide +kernel
+
+theorem right_motifs_checked : rightMotifs.all (fun m =>
+    SafeMotif m && m.word.take 4 == state) = true := by
+  decide +kernel
+
+theorem short_motifs_checked : shortMotifs.all SafeMotif = true := by decide +kernel
+
+
+def motifGraph (m : Motif) : SimpleGraph (Fin m.word.length) where
+  Adj u v := u ≠ v ∧ adjacent m u.val v.val = true
+  symm := ⟨fun _ _ h => ⟨h.1.symm, by simpa [adjacent, Bool.or_comm] using h.2⟩⟩
+  loopless := ⟨fun _ h => h.1 rfl⟩
+
+private theorem close_step {m : Motif} {u x y k : ℕ} (bound : y < m.word.length)
+    (reached : x ∈ closeVertices m u k) (step : x = y ∨ adjacent m x y = true) :
+    y ∈ closeVertices m u (k + 1) := by
+  refine List.mem_filter.mpr ⟨List.mem_range.mpr bound, ?_⟩
+  exact List.any_eq_true.mpr ⟨x, reached, by simpa using step⟩
+
+private theorem walk_in_closeVertices {m : Motif} {u v : Fin m.word.length}
+    (w : (motifGraph m).Walk u v) : v.val ∈ closeVertices m u.val w.length := by
+  induction w using SimpleGraph.Walk.concatRec with
+  | Hnil => simp [closeVertices]
+  | Hconcat w edge ih =>
+    rw [SimpleGraph.Walk.length_concat]
+    exact close_step (Fin.isLt _) ih (Or.inr edge.2)
+
+private theorem stay_in_closeVertices {m : Motif} {u v i j : ℕ} (vBound : v < m.word.length)
+    (less : i ≤ j) (reached : v ∈ closeVertices m u i) : v ∈ closeVertices m u j := by
+  induction j, less using Nat.le_induction with
+  | base => exact reached
+  | succ j _ ih => exact close_step vBound ih (Or.inl rfl)
+
+/-- A checked motif satisfies the packing condition using the actual graph distance. -/
+theorem safe_motif_edist (m : Motif) (safe : SafeMotif m = true)
+    (u v : Fin m.word.length) (distinct : u ≠ v) (same : m.word[u.val] = m.word[v.val]) :
+    (m.word[u.val] : ℕ∞) < (motifGraph m).edist u v := by
+  by_contra! close
+  have finite : (motifGraph m).edist u v ≠ ⊤ := ne_top_of_le_ne_top (by simp) close
+  obtain ⟨walk, length⟩ := SimpleGraph.exists_walk_of_edist_ne_top finite
+  have le : walk.length ≤ m.word[u.val] := ENat.natCast_le_natCast.mp (length.trans_le close)
+  have reached := stay_in_closeVertices v.isLt le (walk_in_closeVertices walk)
+  have validRows := (Bool.and_eq_true_iff.mp safe).1
+  have validSource := List.all_eq_true.mp validRows u.val (List.mem_range.mpr u.isLt)
+  have validDests := (Bool.and_eq_true_iff.mp validSource).2
+  have dest := List.all_eq_true.mp validDests v.val (by simpa using reached)
+  simp only [List.getElem?_eq_getElem u.isLt, List.getElem?_eq_getElem v.isLt,
+    Option.getD_some, Bool.or_eq_true, beq_iff_eq, bne_iff_ne] at dest
+  exact dest.elim (fun eq => distinct (Fin.ext eq)) (fun neq => neq same.symm)
+
+end ZeroSaturatedPacking
