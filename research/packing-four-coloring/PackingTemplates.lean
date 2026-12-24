@@ -369,4 +369,62 @@ theorem safe_motif_edist (m : Motif) (safe : SafeMotif m = true)
     Option.getD_some, Bool.or_eq_true, beq_iff_eq, bne_iff_ne] at dest
   exact dest.elim (fun eq => distinct (Fin.ext eq)) (fun neq => neq same.symm)
 
+private theorem motif_step (m : Motif) (i : ℕ) (hi : i + 1 < m.spine)
+    (bound : m.spine ≤ m.word.length) :
+    (motifGraph m).Adj ⟨i, by omega⟩ ⟨i + 1, by omega⟩ := by
+  constructor
+  · intro eq
+    have := congrArg Fin.val eq
+    simp at this
+  · unfold adjacent
+    rw [Bool.or_eq_true]
+    left
+    apply List.contains_iff_mem.mpr
+    have belongs : (i, i + 1) ∈ (List.range (m.spine - 1)).map (fun j => (j, j + 1)) :=
+      List.mem_map.mpr ⟨i, List.mem_range.mpr (by omega), rfl⟩
+    simp only [edges, List.mem_append]
+    tauto
+
+private theorem motif_spine_walk (m : Motif) (bound : m.spine ≤ m.word.length)
+    (i j : ℕ) (ij : i ≤ j) (inside : j < m.spine) :
+    ∃ p : (motifGraph m).Walk ⟨i, by omega⟩ ⟨j, by omega⟩, p.length = j - i := by
+  induction j, ij using Nat.le_induction with
+  | base => exact ⟨SimpleGraph.Walk.nil, by simp⟩
+  | succ j ij ih =>
+    obtain ⟨p, length⟩ := ih (by omega)
+    refine ⟨p.concat (motif_step m j inside bound), ?_⟩
+    rw [SimpleGraph.Walk.length_concat, length]
+    omega
+
+/-- The spine of any checked decorated motif is a safe linear word. -/
+theorem safe_motif_spine (m : Motif) (checked : SafeMotif m = true)
+    (bound : m.spine ≤ m.word.length) : SafeWord (m.word.take m.spine) := by
+  have span : (m.word.take m.spine).length = m.spine := List.length_take_of_le bound
+  intro i j ordered gap same
+  have hi : i.val < m.spine := by simpa only [span] using i.isLt
+  have hj : j.val < m.spine := by simpa only [span] using j.isLt
+  have ij : i.val < j.val := ordered
+  let u : Fin m.word.length := ⟨i.val, by omega⟩
+  let v : Fin m.word.length := ⟨j.val, by omega⟩
+  obtain ⟨p, len⟩ := motif_spine_walk m bound i.val j.val (by omega) hj
+  have limit : (motifGraph m).edist u v ≤ ((j.val - i.val : ℕ) : ℕ∞) := by
+    rw [← len]
+    exact p.edist_le
+  have equal : m.word[u.val] = m.word[v.val] := by
+    simpa only [List.getElem_take] using same
+  have min := safe_motif_edist m checked u v (fun eq => by
+    have := congrArg Fin.val eq
+    exact (Nat.ne_of_lt ij) this) equal
+  have small : j.val - i.val ≤ m.word[u.val] := by
+    simpa only [List.getElem_take] using gap
+  exact (not_lt_of_ge (limit.trans (ENat.natCast_le_natCast.mpr small))) min
+
+/-- Extend a valid spine by any word compatible with the common four-symbol state. -/
+theorem append_at_state {A B : List ℕ} (safe : SafeWord A)
+    (bounded : ∀ i : Fin A.length, A[i.val] ≤ 4)
+    (last : A.drop (A.length - 4) = state) (newSafe : SafeWord (state ++ B)) :
+    SafeWord (A ++ B) := by
+  apply safe_extend safe bounded
+  rwa [last]
+
 end ZeroSaturatedPacking

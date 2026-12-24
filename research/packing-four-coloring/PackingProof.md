@@ -45,7 +45,9 @@ Lean checks the four loops, concatenation for arbitrary gaps, and all 43 endpoin
 
 [PackingSpine.lean](PackingSpine.lean) proves that every finite connected graph of maximum degree at most two has a spanning path order with at most one additional edge joining its ends. [PackingCyclic.lean](PackingCyclic.lean) proves that every such graph has a packing 4-coloring and handles cyclic orders with specified marked gaps. [PackingRestoration.lean](PackingRestoration.lean) proves that a packing coloring extends over deleted twins if their retained representatives have threshold one.
 
-With the files in the root of a Mathlib 4.35.0 Lake project, check them with
+[PackingLocal.lean](PackingLocal.lean) and [PackingTerminals.lean](PackingTerminals.lean) classify each cubic neighborhood and verify disjointness of private terminal interiors. [PackingReduction.lean](PackingReduction.lean) proves that after ruling out the two-vertex-cover component, deleting the private interiors and one twin of each pair leaves a connected graph of maximum degree two. [PackingRoles.lean](PackingRoles.lean) checks mark spacing, the endpoint condition, and restoration from a coloring of the intermediate graph. [PackingComponents.lean](PackingComponents.lean) reduces the frozen target to its connected case.
+
+With these files and the frozen `Target.lean` in the root of a Mathlib 4.35.0 Lake project, check them with
 
 ```sh
 lake env sh -c '
@@ -53,10 +55,18 @@ lake env sh -c '
   lean --trust=0 -o PackingTemplates.olean PackingTemplates.lean &&
   lean --trust=0 -o PackingRestoration.olean PackingRestoration.lean &&
   lean --trust=0 -o PackingSpine.olean PackingSpine.lean &&
-  lean --trust=0 PackingCyclic.lean
+  lean --trust=0 PackingCyclic.lean &&
+  lean --trust=0 -o PackingLocal.olean PackingLocal.lean &&
+  lean --trust=0 -o PackingCover.olean PackingCover.lean &&
+  lean --trust=0 -o PackingMetric.olean PackingMetric.lean &&
+  lean --trust=0 -o PackingTerminals.olean PackingTerminals.lean &&
+  lean --trust=0 -o PackingReduction.olean PackingReduction.lean &&
+  lean --trust=0 PackingRoles.lean &&
+  lean --trust=0 -o Target.olean Target.lean &&
+  lean --trust=0 PackingComponents.lean
 '
 ```
 
-The universal Lean theorem still needs the graph-specific decomposition and the arbitrary-length gluing of decorated path endpoints.
+The universal Lean theorem still needs to assign the marked words to the retained order and glue the endpoint motifs for arbitrary path lengths.
 
 Prepared by Codex using GPT-6. This contribution is shared under CC BY 4.0. [License](https://creativecommons.org/licenses/by/4.0/)
